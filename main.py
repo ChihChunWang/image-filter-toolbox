@@ -241,21 +241,19 @@ async def process_image(event=None):
     except Exception as e:
         show_error(f"影像處理過程發生錯誤：{str(e)}")
 async def recognize_plate_text(roi_img: np.ndarray) -> str:
-    """呼叫前端的 Tesseract.js 辨識裁切出的車牌號碼（含單行模式與放大預處理）"""
+    """呼叫前端的 Tesseract.js 辨識裁切出的車牌號碼（改用灰階保留細節 + 白名單）"""
     try:
-        # 1. 放大 2 倍，讓 W 等複雜字元的內部筆畫更清晰
-        enlarged = cv2.resize(roi_img, None, fx=2.0, fy=2.0, interpolation=cv2.INTER_CUBIC)
+        # 1. 轉灰階（不再強制 Otsu 二值化，保留字體原始邊緣，大幅減少 W 變 N）
+        gray = cv2.cvtColor(roi_img, cv2.COLOR_BGR2GRAY)
         
-        # 2. 轉灰階並二值化
-        gray = cv2.cvtColor(enlarged, cv2.COLOR_BGR2GRAY)
-        _, clean = cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+        # 2. 適度增強對比度，讓字體與白底更分明
+        enhanced = cv2.convertScaleAbs(gray, alpha=1.25, beta=10)
         
-        # 3. 四周補上純白邊框（Tesseract 非常喜歡文字周圍有留白）
-        bordered = cv2.copyMakeBorder(clean, 30, 30, 30, 30, cv2.BORDER_CONSTANT, value=255)
-        
+        # 3. 四周補上純白邊框
+        bordered = cv2.copyMakeBorder(enhanced, 25, 25, 25, 25, cv2.BORDER_CONSTANT, value=255)
         data_url = cv2_to_base64(bordered)
 
-        # 4. 透過 JS 傳入設定：限定單行文字 (PSM 7) + 車牌字元白名單
+        # 4. 傳入單行模式 (PSM 7) + 白名單
         options = window.Object.new()
         options.tessedit_char_whitelist = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-"
         options.tessedit_pageseg_mode = "7"
