@@ -88,7 +88,12 @@ async def handle_file_upload(event):
 
     try:
         array_buffer = await file.arrayBuffer()
-        np_arr = np.frombuffer(Uint8Array.new(array_buffer), dtype=np.uint8)        img = cv2.imdecode(np_arr, cv2.IMREAD_COLOR)
+        # 轉成 JavaScript 的 Uint8Array -> memoryview -> Python 的 bytes
+        js_array = Uint8Array.new(array_buffer)
+        byte_data = bytes(js_array.to_py())
+        
+        np_arr = np.frombuffer(byte_data, dtype=np.uint8)
+        img = cv2.imdecode(np_arr, cv2.IMREAD_COLOR)
         
         if img is None:
             show_error("無法解析此圖片檔案，檔案可能已損毀。")
