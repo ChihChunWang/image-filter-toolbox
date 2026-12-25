@@ -166,7 +166,7 @@ def capture_from_webcam(event=None):
     document.getElementById("status-text").innerText = "已擷取攝影機畫面"
     process_image()
 
-def process_image(event=None):
+async def process_image(event=None):
     """執行所選的影像處理功能"""
     global current_processed_img
     clear_error()
@@ -214,8 +214,15 @@ def process_image(event=None):
             res, px = inpaint_bg.apply_auto_inpainting(current_original_img, int(param_val))
             msg = f"已套用：Inpainting 修復 (修復像素數: {px})"
         elif func_type == "plate_detect":
-            res, count = plate_detect.apply_plate_text_detect(current_original_img, int(param_val))
-            msg = f"已套用：車牌／文字區域偵測 (找到 {count} 個區塊)"
+            res, count, roi = plate_detect.apply_plate_text_detect(current_original_img, int(param_val))
+            if count > 0 and roi is not None:
+                document.getElementById("status-text").innerText = "正在使用 OCR 辨識車牌號碼..."
+                plate_text = await recognize_plate_text(roi)
+                msg = f"偵測成功！車牌號碼：{plate_text}"
+                # 也在圖片左上角直接印出讀到的號碼
+                cv2.putText(res, f"Plate: {plate_text}", (15, 40), cv2.FONT_HERSHEY_SIMPLEX, 1.1, (0, 200, 0), 3)
+            else:
+                msg = "未偵測到明顯的車牌號碼區域，請嘗試調低最小面積滑桿。"
         else:
             res = current_original_img
             msg = "未選擇功能"
@@ -232,6 +239,23 @@ def process_image(event=None):
         document.getElementById("status-text").innerText = msg
     except Exception as e:
         show_error(f"影像處理過程發生錯誤：{str(e)}")
+async def recognize_plate_text(roi_img: np.ndarray) -> str:
+    """呼叫前端的 Tesseract.js 辨識裁切出的車牌號碼"""
+    try:
+        # 轉為灰階並二值化，提升 OCR 準確率
+        gray = cv2.cvtColor(roi_img, cv2.COLOR_BGR2GRAY)
+        _, clean = cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+        data_url = cv2_to_base64(clean)
+
+        # 呼叫 JS 的 Tesseract.recognize
+        res = await window.Tesseract.recognize(data_url, "eng")
+        raw_text = res.data.text
+        # 只保留大寫英文字母與數字
+        cleaned = "".join(ch for ch in raw_text.upper() if ch.isalnum())
+        return cleaned if cleaned else "無法辨識"
+    except Exception as e:
+        console.error(f"OCR 錯誤: {e}")
+        return "OCR 載入失敗"
 
 def init():
     """初始化綁定事件"""
