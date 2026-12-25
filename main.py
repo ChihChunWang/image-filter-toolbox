@@ -251,7 +251,7 @@ async def recognize_plate_text(roi_img: np.ndarray) -> str:
         res = await window.Tesseract.recognize(data_url, "eng")
         raw_text = res.data.text
         # 只保留大寫英文字母與數字
-        cleaned = "".join(ch for ch in raw_text.upper() if ch.isalnum())
+        cleaned = "".join(ch for ch in raw_text.upper() if ch.isalnum() or ch == "-")
         return cleaned if cleaned else "無法辨識"
     except Exception as e:
         console.error(f"OCR 錯誤: {e}")
