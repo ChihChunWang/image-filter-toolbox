@@ -43,7 +43,7 @@ def apply_face_sticker(img: np.ndarray, style_scale: float = 1.0) -> tuple[np.nd
     """在人臉眼部位置繪製造型墨鏡貼圖"""
     result = img.copy()
     gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
-    faces = face_cascade.detectMultiScale(gray, scaleFactor=1.1, minNeighbors=5, minSize=(30, 30))
+    faces = face_cascade.detectMultiScale(gray, scaleFactor=1.1, minNeighbors=8, minSize=(35, 35) )
 
     for (x, y, w, h) in faces:
         eye_y = int(y + h * 0.38)
