@@ -74,6 +74,11 @@ def update_param_ui(event=None):
         param_label.innerText = "最小偵測區域面積"
         param_slider.min, param_slider.max, param_slider.step, param_slider.value = "300", "3000", "100", "800"
 
+    document.getElementById("kernel-group").style.display = "flex" if func_type == "custom_kernel" else "none"
+    document.getElementById("color-group").style.display = "flex" if func_type in ["color_channel", "color_hist"] else "none"
+    if func_type in ["custom_kernel", "color_channel", "color_hist"]:
+        param_group.style.display = "none"
+
     param_value.innerText = param_slider.value
 
 async def on_slider_input(event):
@@ -111,6 +116,10 @@ async def handle_file_upload(event):
             return
             
         current_original_img = img
+        meta = filters.extract_metadata(file.name, file.size, img)
+        meta_bar = document.getElementById("metadata-bar")
+        meta_bar.innerText = f"檔名：{meta['filename']} ｜ 解析度：{meta['resolution']} ｜ 比例：{meta['aspect_ratio']} ｜ 通道：{meta['channels']} ｜ 大小：{meta['file_size_kb']}"
+        meta_bar.style.display = "block"
         document.getElementById("img-before").src = cv2_to_base64(current_original_img)
         document.getElementById("status-text").innerText = f"已載入圖片：{file.name} ({img.shape[1]}x{img.shape[0]})"
         await process_image()
@@ -224,6 +233,28 @@ async def process_image(event=None):
                 cv2.putText(res, f"Plate: {label_text}", (15, 40), cv2.FONT_HERSHEY_SIMPLEX, 1.1, (0, 200, 0), 3)
             else:
                 msg = "未偵測到明顯的車牌號碼區域，請嘗試調低最小面積滑桿。"
+        elif func_type == "custom_kernel":
+            raw_k = document.getElementById("kernel-input").value
+            auto_norm = document.getElementById("kernel-normalize").checked
+            kernel, warn = filters.parse_and_validate_kernel(raw_k, auto_norm)
+            if kernel is None:
+                show_error(warn)
+                return
+            res = filters.apply_custom_filter(current_original_img, kernel)
+            psnr, mse = filters.calculate_psnr(current_original_img, res)
+            psnr_str = "∞ (完全相同)" if psnr == float('inf') else f"{psnr:.2f} dB"
+            msg = f"已套用：自訂卷積核 ｜ PSNR: {psnr_str} ｜ MSE: {mse:.2f}"
+            if warn:
+                msg += f" ({warn})"
+        elif func_type == "color_channel":
+            mode = document.getElementById("color-mode-select").value
+            res, label = filters.get_color_space_channel(current_original_img, mode)
+            msg = f"已套用：色彩空間轉換 ({label})"
+        elif func_type == "color_hist":
+            mode = document.getElementById("color-mode-select").value
+            ch_img, label = filters.get_color_space_channel(current_original_img, mode)
+            res = filters.draw_histogram_image(ch_img, mode)
+            msg = f"已產生：{label} 強度直方圖"
         else:
             res = current_original_img
             msg = "未選擇功能"
@@ -286,6 +317,7 @@ def init():
     document.getElementById("btn-sample").addEventListener("click", create_proxy(load_sample_image))
     document.getElementById("btn-process").addEventListener("click", create_proxy(process_image))
     document.getElementById("btn-capture").addEventListener("click", create_proxy(capture_from_webcam))
+    document.getElementById("color-mode-select").addEventListener("change", create_proxy(on_slider_input))
     
     update_param_ui()
     document.getElementById("loading-overlay").style.display = "none"

@@ -238,6 +238,9 @@
             <div class="control-group">
                 <label for="effect-select">2. 選擇影像處理功能</label>
                 <select id="effect-select">
+                    <option value="custom_kernel">空間濾波：自訂卷積核 (含 PSNR)</option>
+                    <option value="color_channel">色彩分析：RGB / YUV 通道切換</option>
+                    <option value="color_hist">色彩分析：像素強度直方圖</option>
                     <option value="grayscale">灰階轉換 (Grayscale)</option>
                     <option value="blur">高斯模糊 (Gaussian Blur)</option>
                     <option value="sharpen">影像銳化 (Sharpen)</option>
@@ -260,6 +263,30 @@
                 </label>
                 <input type="range" id="param-slider" min="1" max="51" step="2" value="15" style="display: block; width: 100%; margin: 0;">
             </div>
+            <!-- 自訂卷積核輸入區  -->
+            <div class="control-group" id="kernel-group" style="display: none;">
+                <label for="kernel-input">自訂卷積核 (逗號分隔、換行區分列)</label>
+                <textarea id="kernel-input" rows="3" style="width:100%; font-family:monospace; padding:6px; border-radius:6px; border:1px solid #cbd5e1;">0, -1, 0
+            -1, 5, -1
+            0, -1, 0</textarea>
+                <label style="font-weight:normal; font-size:0.85em;">
+                    <input type="checkbox" id="kernel-normalize" checked> 自動正規化 (Normalized)
+                </label>
+            </div>
+
+            <!-- 色彩通道選單（選到 color_channel 或 color_hist 時顯示） -->
+            <div class="control-group" id="color-group" style="display: none;">
+                <label for="color-mode-select">選擇色彩空間 / 通道</label>
+                <select id="color-mode-select">
+                    <option value="Original (RGB)">Original (RGB)</option>
+                    <option value="R 通道">R 通道</option>
+                    <option value="G 通道">G 通道</option>
+                    <option value="B 通道">B 通道</option>
+                    <option value="YUV - Y 亮度">YUV - Y 亮度</option>
+                    <option value="YUV - U 色度">YUV - U 色度</option>
+                    <option value="YUV - V 色度">YUV - V 色度</option>
+                </select>
+            </div>
 
             <!-- 4. 執行與下載 -->
             <div class="control-group" style="margin-top: 4px;">
@@ -271,6 +298,7 @@
         <!-- 右側：狀態與結果對照圖 -->
         <main class="main-panel">
             <p id="status-text">狀態：準備中...</p>
+            <div id="metadata-bar" style="display:none; font-size:0.85em; color:#475569; background:#f8fafc; padding:6px 12px; border-radius:6px; border:1px solid #e2e8f0;"></div>
             <div class="preview-grid">
                 <div class="img-card">
                     <h3>處理前 (Original)</h3>
