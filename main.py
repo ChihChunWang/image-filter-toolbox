@@ -36,7 +36,7 @@ def update_param_ui(event=None):
     param_value = document.getElementById("param-value")
     param_group = document.getElementById("param-group")
 
-    param_group.style.display = "block"
+    param_group.style.display = "flex"
 
     if func_type == "grayscale":
         param_group.style.display = "none"
@@ -76,11 +76,11 @@ def update_param_ui(event=None):
 
     param_value.innerText = param_slider.value
 
-def on_slider_input(event):
+async def on_slider_input(event):
     """滑桿移動時即時更新數值並重算結果"""
     document.getElementById("param-value").innerText = event.target.value
     if current_original_img is not None:
-        process_image()
+        await process_image()
 
 async def handle_file_upload(event):
     """處理使用者上傳圖片，含格式錯誤檢查"""
@@ -113,11 +113,11 @@ async def handle_file_upload(event):
         current_original_img = img
         document.getElementById("img-before").src = cv2_to_base64(current_original_img)
         document.getElementById("status-text").innerText = f"已載入圖片：{file.name} ({img.shape[1]}x{img.shape[0]})"
-        process_image()
+        await process_image()
     except Exception as e:
         show_error(f"讀取圖片時發生錯誤：{str(e)}")
 
-def load_sample_image(event=None):
+async def load_sample_image(event=None):
     """產生內建範例圖 (幾何圖形 + 漸層 + 模擬臉部輪廓供測試)"""
     global current_original_img
     clear_error()
@@ -137,7 +137,7 @@ def load_sample_image(event=None):
     current_original_img = img
     document.getElementById("img-before").src = cv2_to_base64(current_original_img)
     document.getElementById("status-text").innerText = "已載入內建範例圖片 (600x400)"
-    process_image()
+    await process_image()
 
 def capture_from_webcam(event=None):
     """從前端 <video> 擷取當前畫面"""
