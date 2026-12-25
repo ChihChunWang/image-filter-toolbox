@@ -1,0 +1,7 @@
+{
+  "packages": ["numpy", "opencv-python"],
+  "files": {
+    "./modules/filters.py": "./modules/filters.py",
+    "./modules/face_detect.py": "./modules/face_detect.py"
+  }
+}
