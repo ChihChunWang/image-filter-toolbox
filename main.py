@@ -240,35 +240,96 @@ async def process_image(event=None):
         document.getElementById("status-text").innerText = msg
     except Exception as e:
         show_error(f"影像處理過程發生錯誤：{str(e)}")
+
 async def recognize_plate_text(roi_img: np.ndarray) -> str:
-    """呼叫前端的 Tesseract.js 辨識裁切出的車牌號碼（含單行模式與放大預處理）"""
+    """改善車牌 OCR 辨識，降低 W 被誤判成 N 的機率"""
     try:
-        # 1. 放大 2 倍，讓 W 等複雜字元的內部筆畫更清晰
-        enlarged = cv2.resize(roi_img, None, fx=2.0, fy=2.0, interpolation=cv2.INTER_CUBIC)
-        
-        # 2. 轉灰階並二值化
+        # 1. 放大 3 倍，保留更多字元細節
+        enlarged = cv2.resize(
+            roi_img,
+            None,
+            fx=3.0,
+            fy=3.0,
+            interpolation=cv2.INTER_CUBIC
+        )
+
+        # 2. 灰階處理
         gray = cv2.cvtColor(enlarged, cv2.COLOR_BGR2GRAY)
-        _, clean = cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
-        
-        # 3. 四周補上純白邊框（Tesseract 非常喜歡文字周圍有留白）
-        bordered = cv2.copyMakeBorder(clean, 30, 30, 30, 30, cv2.BORDER_CONSTANT, value=255)
-        
-        data_url = cv2_to_base64(bordered)
 
-        # 4. 透過 JS 傳入設定：限定單行文字 (PSM 7) + 車牌字元白名單
-        options = window.Object.new()
-        options.tessedit_char_whitelist = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-"
-        options.tessedit_pageseg_mode = "7"
+        # 3. 使用 CLAHE 增強對比
+        clahe = cv2.createCLAHE(
+            clipLimit=2.0,
+            tileGridSize=(8, 8)
+        )
+        enhanced = clahe.apply(gray)
 
-        res = await window.Tesseract.recognize(data_url, "eng", options)
-        raw_text = res.data.text
-        
-        # 保留大寫英文字母、數字與連字號
-        cleaned = "".join(ch for ch in raw_text.upper() if ch.isalnum() or ch == "-")
-        return cleaned if cleaned else "無法辨識"
+        # 4. 建立不同版本的 OCR 影像
+        _, otsu = cv2.threshold(
+            enhanced, 0, 255,
+            cv2.THRESH_BINARY + cv2.THRESH_OTSU
+        )
+
+        adaptive = cv2.adaptiveThreshold(
+            enhanced,
+            255,
+            cv2.ADAPTIVE_THRESH_GAUSSIAN_C,
+            cv2.THRESH_BINARY,
+            31,
+            10
+        )
+
+        # 原始灰階、對比增強、兩種二值化
+        variants = [enhanced, otsu, adaptive]
+
+        best_text = ""
+        best_score = -1
+
+        # 5. 分別進行 OCR，選擇信心分數最高的結果
+        for processed in variants:
+
+            # 加入白色邊框
+            bordered = cv2.copyMakeBorder(
+                processed,
+                50, 50, 50, 50,
+                cv2.BORDER_CONSTANT,
+                value=255
+            )
+
+            data_url = cv2_to_base64(bordered)
+
+            options = window.Object.new()
+            options.tessedit_char_whitelist = (
+                "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-"
+            )
+            options.tessedit_pageseg_mode = "7"
+
+            res = await window.Tesseract.recognize(
+                data_url,
+                "eng",
+                options
+            )
+
+            raw_text = res.data.text
+
+            cleaned = "".join(
+                ch for ch in raw_text.upper()
+                if ch.isalnum() or ch == "-"
+            )
+
+            confidence = float(
+                getattr(res.data, "confidence", 0)
+            )
+
+            if cleaned and confidence > best_score:
+                best_score = confidence
+                best_text = cleaned
+
+        return best_text if best_text else "無法辨識"
+
     except Exception as e:
         console.error(f"OCR 錯誤: {e}")
         return "OCR 載入失敗"
+
 
 def init():
     """初始化綁定事件"""
