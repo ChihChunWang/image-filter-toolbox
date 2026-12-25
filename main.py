@@ -139,7 +139,7 @@ async def load_sample_image(event=None):
     document.getElementById("status-text").innerText = "已載入內建範例圖片 (600x400)"
     await process_image()
 
-def capture_from_webcam(event=None):
+async def capture_from_webcam(event=None):
     """從前端 <video> 擷取當前畫面"""
     global current_original_img
     clear_error()
@@ -164,7 +164,7 @@ def capture_from_webcam(event=None):
     
     document.getElementById("img-before").src = cv2_to_base64(current_original_img)
     document.getElementById("status-text").innerText = "已擷取攝影機畫面"
-    process_image()
+    await process_image()
 
 async def process_image(event=None):
     """執行所選的影像處理功能"""
