@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Python 影像處理與臉部偵測工具箱</title>
     <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation/selfie_segmentation.js" crossorigin="anonymous"></script>
     <!-- 引入 PyScript -->
     <link rel="stylesheet" href="https://pyscript.net/releases/2024.1.1/core.css" />
     <script type="module" src="https://pyscript.net/releases/2024.1.1/core.js"></script>
@@ -250,7 +251,7 @@
                     <option value="face_mosaic">臉部偵測 + 馬賽克遮蔽</option>
                     <option value="face_box">臉部偵測 + 框選</option>
                     <option value="face_sticker">即時特效：臉部墨鏡貼圖</option>
-                    <option value="grabcut_bg">影像去背：GrabCut 背景移除</option>
+                    <option value="grabcut_bg">影像去背：AI 人像分割 (MediaPipe)</option>
                     <option value="inpaint">影像修復：Inpainting 亮點修復</option>
                     <option value="plate_detect">車牌偵測</option>
                 </select>
@@ -317,6 +318,7 @@
 <script>
     let stream = null;
     async function toggleWebcam() {
+
         const container = document.getElementById('webcam-container');
         const video = document.getElementById('webcam-video');
         const btn = document.getElementById('btn-webcam-toggle');
@@ -337,6 +339,49 @@
                 alert('無法存取攝影機：' + err.message);
             }
         }
+    }
+
+    let selfieSeg = null;
+
+    async function removeBackgroundAI(base64DataUrl) {
+        return new Promise(async (resolve, reject) => {
+            try {
+                if (!selfieSeg) {
+                    selfieSeg = new SelfieSegmentation({
+                        locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation/${file}`
+                    });
+                    // modelSelection: 1 代表景觀/全身/多人模式，比 0 (近景自拍) 更適合大合照
+                    selfieSeg.setOptions({ modelSelection: 1 });
+                }
+
+                const img = new Image();
+                img.crossOrigin = "anonymous";
+                img.onload = async () => {
+                    const canvas = document.createElement("canvas");
+                    canvas.width = img.width;
+                    canvas.height = img.height;
+                    const ctx = canvas.getContext("2d");
+
+                    selfieSeg.onResults((results) => {
+                        ctx.clearRect(0, 0, canvas.width, canvas.height);
+                        // 1. 先畫出 AI 預測的人像遮罩
+                        ctx.drawImage(results.segmentationMask, 0, 0, canvas.width, canvas.height);
+                        // 2. 關鍵：只保留遮罩內的原圖像素（其餘自動變透明！）
+                        ctx.globalCompositeOperation = "source-in";
+                        ctx.drawImage(results.image, 0, 0, canvas.width, canvas.height);
+                        ctx.globalCompositeOperation = "source-over";
+                        // 回傳透明背景 PNG Data URL
+                        resolve(canvas.toDataURL("image/png"));
+                    });
+
+                    await selfieSeg.send({ image: img });
+                };
+                img.onerror = (err) => reject(new Error("影像載入失敗"));
+                img.src = base64DataUrl;
+            } catch (err) {
+                reject(err);
+            }
+        });
     }
 </script>
 

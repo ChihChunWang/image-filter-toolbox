@@ -65,8 +65,9 @@ def update_param_ui(event=None):
         param_label.innerText = "墨鏡貼圖縮放比例"
         param_slider.min, param_slider.max, param_slider.step, param_slider.value = "0.7", "1.4", "0.1", "1.0"
     elif func_type == "grabcut_bg":
-        param_label.innerText = "內縮邊界 (%)"
-        param_slider.min, param_slider.max, param_slider.step, param_slider.value = "1", "25", "1", "2"    elif func_type == "inpaint":
+        param_group.style.display = "none"
+        param_slider.min, param_slider.max, param_slider.step, param_slider.value = "1", "25", "1", "2"
+    elif func_type == "inpaint":
         param_label.innerText = "修復亮點閾值 (越大修復越少)"
         param_slider.min, param_slider.max, param_slider.step, param_slider.value = "180", "254", "2", "235"
     elif func_type == "plate_detect":
@@ -216,8 +217,17 @@ async def process_image(event=None):
             res, count = face_detect.apply_face_sticker(current_original_img, param_val)
             msg = f"已套用：臉部墨鏡貼圖 (偵測到 {count} 張臉)"
         elif func_type == "grabcut_bg":
-            res = inpaint_bg.apply_grabcut_bg_remove(current_original_img, int(param_val))
-            msg = f"已套用：GrabCut 背景移除 (邊界: {int(param_val)}%)"
+            document.getElementById("status-text").innerText = "正在使用 AI 人像分割去背（首次執行需載入模型，約 2～3 秒）..."
+            orig_b64 = cv2_to_base64(current_original_img)
+            # 直接呼叫前端 MediaPipe AI 去背，取得透明背景 PNG 的 base64 URL
+            b64_res = await window.removeBackgroundAI(orig_b64)
+            
+            document.getElementById("img-after").src = b64_res
+            dl_btn = document.getElementById("download-btn")
+            dl_btn.href = b64_res
+            dl_btn.style.display = "inline-block"
+            document.getElementById("status-text").innerText = "已套用：AI 人像分割去背（透明背景 PNG）"
+            return  # 已經直接更新完畫面與下載連結，提早結束即可
         elif func_type == "inpaint":
             res, px = inpaint_bg.apply_auto_inpainting(current_original_img, int(param_val))
             msg = f"已套用：Inpainting 修復 (修復像素數: {px})"
