@@ -241,27 +241,37 @@ async def process_image(event=None):
     except Exception as e:
         show_error(f"影像處理過程發生錯誤：{str(e)}")
 async def recognize_plate_text(roi_img: np.ndarray) -> str:
-    """呼叫前端的 Tesseract.js 辨識裁切出的車牌號碼（改用灰階保留細節 + 白名單）"""
+    """
+    針對 WBJ-5678 等粗黑體台灣車牌優化的 Tesseract.js OCR 版本：
+    透過適度縮小尺寸、微調筆畫粗細與留白，避免 W 中間的白色縫隙黏住而被誤判成 N。
+    """
     try:
-        # 1. 轉灰階（不再強制 Otsu 二值化，保留字體原始邊緣，大幅減少 W 變 N）
+        # 1. 轉為灰階
         gray = cv2.cvtColor(roi_img, cv2.COLOR_BGR2GRAY)
-        
-        # 2. 適度增強對比度，讓字體與白底更分明
-        enhanced = cv2.convertScaleAbs(gray, alpha=1.25, beta=10)
-        
-        # 3. 四周補上純白邊框
-        bordered = cv2.copyMakeBorder(enhanced, 25, 25, 25, 25, cv2.BORDER_CONSTANT, value=255)
+
+        # 2. 關鍵：將寬度等比例縮放到 320px 左右（平滑鋸齒，避免粗體字糊成一團）
+        h, w = gray.shape[:2]
+        if w > 320:
+            scale = 320.0 / float(w)
+            gray = cv2.resize(gray, (320, max(1, int(h * scale))), interpolation=cv2.INTER_AREA)
+
+        # 3. 輕微形態學侵蝕白底（等同於把黑色粗體字「變細 1px」），拉開 W 中間的白色凹槽
+        kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (2, 2))
+        thinned = cv2.dilate(gray, kernel, iterations=1)
+
+        # 4. 四周補上足夠的純白邊框（Tesseract 辨識單行文字必備）
+        bordered = cv2.copyMakeBorder(thinned, 30, 30, 30, 30, cv2.BORDER_CONSTANT, value=255)
         data_url = cv2_to_base64(bordered)
 
-        # 4. 傳入單行模式 (PSM 7) + 白名單
+        # 5. 設定單行模式 (PSM 7) + 車牌字元白名單
         options = window.Object.new()
         options.tessedit_char_whitelist = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-"
         options.tessedit_pageseg_mode = "7"
 
         res = await window.Tesseract.recognize(data_url, "eng", options)
         raw_text = res.data.text
-        
-        # 保留大寫英文字母、數字與連字號
+
+        # 只保留大寫英文字母、數字與連字號
         cleaned = "".join(ch for ch in raw_text.upper() if ch.isalnum() or ch == "-")
         return cleaned if cleaned else "無法辨識"
     except Exception as e:
