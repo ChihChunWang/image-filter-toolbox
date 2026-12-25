@@ -220,7 +220,8 @@ async def process_image(event=None):
                 plate_text = await recognize_plate_text(roi)
                 msg = f"偵測成功！車牌號碼：{plate_text}"
                 # 也在圖片左上角直接印出讀到的號碼
-                cv2.putText(res, f"Plate: {plate_text}", (15, 40), cv2.FONT_HERSHEY_SIMPLEX, 1.1, (0, 200, 0), 3)
+                label_text = plate_text if plate_text.isascii() else "Unreadable"
+                cv2.putText(res, f"Plate: {label_text}", (15, 40), cv2.FONT_HERSHEY_SIMPLEX, 1.1, (0, 200, 0), 3)
             else:
                 msg = "未偵測到明顯的車牌號碼區域，請嘗試調低最小面積滑桿。"
         else:
