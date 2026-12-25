@@ -3,9 +3,8 @@ import numpy as np
 import base64
 from js import document, window, Uint8Array, console
 from pyodide.ffi import create_proxy
+from modules import filters, face_detect, inpaint_bg, plate_detect
 
-# 匯入我們自己寫的模組
-from modules import filters, face_detect
 
 # 全域變數儲存目前原始圖片 (OpenCV BGR 格式)
 current_original_img = None
@@ -62,6 +61,18 @@ def update_param_ui(event=None):
         else:
             param_label.innerText = "馬賽克區塊大小"
             param_slider.min, param_slider.max, param_slider.step, param_slider.value = "5", "40", "1", "15"
+    elif func_type == "face_sticker":
+        param_label.innerText = "墨鏡貼圖縮放比例"
+        param_slider.min, param_slider.max, param_slider.step, param_slider.value = "0.7", "1.4", "0.1", "1.0"
+    elif func_type == "grabcut_bg":
+        param_label.innerText = "前景框選邊界 (%)"
+        param_slider.min, param_slider.max, param_slider.step, param_slider.value = "5", "25", "1", "10"
+    elif func_type == "inpaint":
+        param_label.innerText = "修復亮點閾值 (越大修復越少)"
+        param_slider.min, param_slider.max, param_slider.step, param_slider.value = "180", "254", "2", "235"
+    elif func_type == "plate_detect":
+        param_label.innerText = "最小偵測區域面積"
+        param_slider.min, param_slider.max, param_slider.step, param_slider.value = "300", "3000", "100", "800"
 
     param_value.innerText = param_slider.value
 
@@ -193,6 +204,18 @@ def process_image(event=None):
         elif func_type == "face_box":
             res, count = face_detect.apply_face_mosaic(current_original_img, only_box=True)
             msg = f"已套用：臉部偵測框選 (偵測到 {count} 張臉)"
+        elif func_type == "face_sticker":
+            res, count = face_detect.apply_face_sticker(current_original_img, param_val)
+            msg = f"已套用：臉部墨鏡貼圖 (偵測到 {count} 張臉)"
+        elif func_type == "grabcut_bg":
+            res = inpaint_bg.apply_grabcut_bg_remove(current_original_img, int(param_val))
+            msg = f"已套用：GrabCut 背景移除 (邊界: {int(param_val)}%)"
+        elif func_type == "inpaint":
+            res, px = inpaint_bg.apply_auto_inpainting(current_original_img, int(param_val))
+            msg = f"已套用：Inpainting 修復 (修復像素數: {px})"
+        elif func_type == "plate_detect":
+            res, count = plate_detect.apply_plate_text_detect(current_original_img, int(param_val))
+            msg = f"已套用：車牌／文字區域偵測 (找到 {count} 個區塊)"
         else:
             res = current_original_img
             msg = "未選擇功能"

@@ -2,6 +2,8 @@
   "packages": ["numpy", "opencv-python"],
   "files": {
     "./modules/filters.py": "./modules/filters.py",
-    "./modules/face_detect.py": "./modules/face_detect.py"
+    "./modules/face_detect.py": "./modules/face_detect.py",
+    "./modules/inpaint_bg.py": "./modules/inpaint_bg.py",
+    "./modules/plate_detect.py": "./modules/plate_detect.py"
   }
 }
