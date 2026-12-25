@@ -16,8 +16,8 @@ def apply_face_mosaic(img: np.ndarray, mosaic_level: int = 15, only_box: bool = 
     faces = face_cascade.detectMultiScale(
         gray,
         scaleFactor=1.1,
-        minNeighbors=5,
-        minSize=(30, 30)
+        minNeighbors=8,
+        minSize=(35, 35) 
     )
     
     block_size = max(2, int(mosaic_level))
