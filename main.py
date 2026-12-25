@@ -65,9 +65,8 @@ def update_param_ui(event=None):
         param_label.innerText = "墨鏡貼圖縮放比例"
         param_slider.min, param_slider.max, param_slider.step, param_slider.value = "0.7", "1.4", "0.1", "1.0"
     elif func_type == "grabcut_bg":
-        param_label.innerText = "前景框選邊界 (%)"
-        param_slider.min, param_slider.max, param_slider.step, param_slider.value = "5", "25", "1", "10"
-    elif func_type == "inpaint":
+        param_label.innerText = "內縮邊界 (%)"
+        param_slider.min, param_slider.max, param_slider.step, param_slider.value = "1", "25", "1", "2"    elif func_type == "inpaint":
         param_label.innerText = "修復亮點閾值 (越大修復越少)"
         param_slider.min, param_slider.max, param_slider.step, param_slider.value = "180", "254", "2", "235"
     elif func_type == "plate_detect":
@@ -318,7 +317,7 @@ def init():
     document.getElementById("btn-process").addEventListener("click", create_proxy(process_image))
     document.getElementById("btn-capture").addEventListener("click", create_proxy(capture_from_webcam))
     document.getElementById("color-mode-select").addEventListener("change", create_proxy(on_slider_input))
-    
+
     update_param_ui()
     document.getElementById("loading-overlay").style.display = "none"
     document.getElementById("status-text").innerText = "Python 引擎準備就緒！請上傳圖片或點擊使用範例圖。"
