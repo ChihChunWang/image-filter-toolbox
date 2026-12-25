@@ -3,46 +3,49 @@ import numpy as np
 
 def apply_plate_text_detect(img: np.ndarray, min_area: int = 800) -> tuple[np.ndarray, int]:
     """
-    透過垂直邊緣偵測 (Sobel) + 形態學閉運算 + 幾何長寬比，精準框選車牌號碼與橫向文字區域
+    先透過 Otsu / Sobel 取得文字二值圖，排除影像邊緣外框干擾後，
+    使用適中核心橫向合併字元，精準框選車牌號碼與文字區塊。
     """
     result = img.copy()
     h_img, w_img = img.shape[:2]
     total_area = h_img * w_img
 
     gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
-    # 高斯模糊降噪，保留文字輪廓
-    blur = cv2.GaussianBlur(gray, (5, 5), 0)
+    blur = cv2.GaussianBlur(gray, (3, 3), 0)
 
-    # 1. 使用 Sobel 偵測垂直邊緣（車牌與文字有大量密集的垂直筆畫）
-    sobel_x = cv2.Sobel(blur, cv2.CV_8U, 1, 0, ksize=3)
-    _, thresh = cv2.threshold(sobel_x, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+    # 1. 使用反向二值化（直接抓深色字體，對清晰車牌號碼最有效）
+    _, thresh = cv2.threshold(blur, 0, 255, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)
 
-    # 2. 形態學閉運算：把同一行的字元橫向連成一個區塊，但不跟上下外框黏在一起
-    # 根據圖片寬度動態決定核心大小，避免大圖連不起來、小圖黏成一團
-    kw = max(9, int(w_img * 0.03))
-    kh = max(3, int(h_img * 0.015))
+    # 2. 清除最外圍邊界 3% 的框線（避免 7TYP290 跟車牌左右外框黏在一起）
+    border_x = int(w_img * 0.03)
+    border_y = int(h_img * 0.03)
+    thresh[:, :border_x] = 0
+    thresh[:, -border_x:] = 0
+    thresh[:border_y, :] = 0
+    thresh[-border_y:, :] = 0
+
+    # 3. 適度的水平膨脹，把 7-T-Y-P-2-9-0 連成一排
+    kw = max(5, int(w_img * 0.02))
+    kh = max(3, int(h_img * 0.01))
     kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (kw, kh))
-    closed = cv2.morphologyEx(thresh, cv2.MORPH_CLOSE, kernel)
+    dilated = cv2.dilate(thresh, kernel, iterations=1)
 
-    # 3. 輕微侵蝕再膨脹，去掉雜訊點
-    closed = cv2.erode(closed, None, iterations=1)
-    closed = cv2.dilate(closed, None, iterations=1)
-
-    contours, _ = cv2.findContours(closed, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    # 4. 尋找輪廓
+    contours, _ = cv2.findContours(dilated, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
     detected_count = 0
 
     for cnt in contours:
         x, y, w, h = cv2.boundingRect(cnt)
         area = w * h
 
-        # 過濾條件 1：面積必須大於滑桿設定，且不能大到幾乎等於整張圖
-        if area < int(min_area) or area > total_area * 0.8:
+        # 排除太小或整張圖的大框（放寬上限到 0.9）
+        if area < int(min_area) or area > total_area * 0.9:
             continue
 
         aspect_ratio = w / float(h) if h > 0 else 0
 
-        # 過濾條件 2：橫向文字／車牌號碼長寬比通常落在 1.8 ~ 7.5 之間
-        if 1.8 <= aspect_ratio <= 7.5:
+        # 車牌號碼與橫向文字長寬比通常落在 1.8 ~ 8.0
+        if 1.8 <= aspect_ratio <= 8.0:
             detected_count += 1
             cv2.rectangle(result, (x, y), (x + w, y + h), (0, 200, 255), 3)
             cv2.putText(
